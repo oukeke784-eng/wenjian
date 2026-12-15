@@ -200,7 +200,9 @@
     write(KEY.notes, notes);
     // 公共社区：公开非草稿 → 云端 upsert（私密/草稿只存本地）
     var saved = notes.find(function (n) { return n.id === (note.id || ''); }) || notes[notes.length - 1];
-    if (isCloud() && saved && saved.visibility === 'public' && !saved.draft) sbUpsertNote(saved);
+    if (isCloud() && saved && saved.visibility === 'public' && !saved.draft) {
+      try { sbUpsertNote(saved); } catch (e) { console.warn('云端推送失败（本地已保存）', e); }
+    }
     return { code: 0, id: note.id };
   }
   function deleteNote(id) {
@@ -212,7 +214,7 @@
     var wasPublic = notes[idx].visibility === 'public' && !notes[idx].draft;
     notes.splice(idx, 1);
     write(KEY.notes, notes);
-    if (isCloud() && wasPublic) sbDeleteNoteRow(id);
+    if (isCloud() && wasPublic) { try { sbDeleteNoteRow(id); } catch (e) {} }
     return { code: 0 };
   }
   function myNotes() {
@@ -239,9 +241,11 @@
     write(KEY.interactions, all);
     // 公共社区：云端互动合并推送（云端盒子 ∪ 本地盒子）
     if (isCloud() && SB.ready) {
-      var merged = mergeBoxes(SB.inter[key], all[key]);
-      SB.inter[key] = merged;
-      sbUpsertInter(key, merged);
+      try {
+        var merged = mergeBoxes(SB.inter[key], all[key]);
+        SB.inter[key] = merged;
+        sbUpsertInter(key, merged);
+      } catch (e) { console.warn('云端互动同步失败（本地已保存）', e); }
     }
     return { code: 0, active: type === 'comment' ? true : i < 0 };
   }
@@ -286,9 +290,12 @@
 
   // ===== 云端同步核心（表不存在/断网时自动回退本地）=====
   var SB = { ready: false, notes: [], inter: {}, lastPull: 0, seedPushed: false };
+  function sbHeaders() {
+    return { apikey: SUPABASE.key, Authorization: 'Bearer ' + SUPABASE.key, 'Content-Type': 'application/json' };
+  }
   function sbFetch(p, opts) {
     if (typeof fetch !== 'function') return Promise.reject(new Error('no fetch'));
-    return fetch(SUPABASE.url + '/rest/v1/' + p, Object.assign({ headers: { apikey: SUPABASE.key, Authorization: 'Bearer ' + SUPABASE.key, 'Content-Type': 'application/json' } }, opts || {}));
+    return fetch(SUPABASE.url + '/rest/v1/' + p, Object.assign({ headers: sbHeaders() }, opts || {}));
   }
   function sbPull(force) {
     if (!isCloud()) return Promise.resolve();
@@ -310,7 +317,7 @@
   function sbUpsertNote(n) {
     return sbFetch('wenjian_notes?on_conflict=id', {
       method: 'POST',
-      headers: Object.assign(sbFetch('').headers, { Prefer: 'resolution=merge-duplicates' }),
+      headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
       body: JSON.stringify({ id: n.id, payload: n })
     }).catch(function () {});
   }
@@ -320,7 +327,7 @@
   function sbUpsertInter(id, payload) {
     return sbFetch('wenjian_interactions?on_conflict=id', {
       method: 'POST',
-      headers: Object.assign(sbFetch('').headers, { Prefer: 'resolution=merge-duplicates' }),
+      headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
       body: JSON.stringify({ id: id, payload: payload })
     }).catch(function () {});
   }
