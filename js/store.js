@@ -345,7 +345,10 @@
     var wasPublic = notes[idx].visibility === 'public' && !notes[idx].draft;
     notes.splice(idx, 1);
     write(KEY.notes, notes);
-    if (isCloud() && wasPublic) { try { sbDeleteNoteRow(id); } catch (e) {} }
+    if (wasPublic) {
+      pushTombstone(id); // 墓碑：即使被旧设备回灌也全端隐藏
+      if (isCloud()) { try { sbDeleteNoteRow(id); } catch (e) {} }
+    }
     return { code: 0 };
   }
   function myNotes() {
@@ -420,7 +423,29 @@
   function isFollowing(uid) { return getFollows().indexOf(uid) >= 0; }
 
   // ===== 云端同步核心（表不存在/断网时自动回退本地）=====
-  var SB = { ready: false, notes: [], inter: {}, lastPull: 0, seedPushed: false };
+  var SB = { ready: false, notes: [], inter: {}, tomb: [], lastPull: 0, seedPushed: false };
+  var TOMB_ID = 'wenjian_tombstones'; // 墓碑：已删除手账名单（互动表里的一行，无需建新表）
+  function localTombs() { return read(TOMB_ID, []); }
+  function allTombs() {
+    var out = localTombs().slice();
+    (SB.tomb || []).forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+    return out;
+  }
+  function pushTombstone(id) {
+    var t = allTombs();
+    if (t.indexOf(id) < 0) t.push(id);
+    try { write(TOMB_ID, t); } catch (e) {}
+    SB.tomb = t;
+    if (isCloud()) {
+      try {
+        sbFetch('wenjian_interactions?on_conflict=id', {
+          method: 'POST',
+          headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
+          body: JSON.stringify({ id: TOMB_ID, payload: { deleted: t } })
+        }).catch(function () {});
+      } catch (e) {}
+    }
+  }
   function sbHeaders() {
     return { apikey: SUPABASE.key, Authorization: 'Bearer ' + SUPABASE.key, 'Content-Type': 'application/json' };
   }
@@ -441,7 +466,13 @@
       SB.ready = true;
       var newNotes = res[0].map(function (row) { return row.payload; }).filter(Boolean);
       var im = {};
-      res[1].forEach(function (row) { if (row.payload) im[row.id] = row.payload; });
+      res[1].forEach(function (row) {
+        if (row.id === TOMB_ID) { SB.tomb = (row.payload && row.payload.deleted) || []; return; }
+        if (row.payload) im[row.id] = row.payload;
+      });
+      // 墓碑过滤：云端已删的手账即使被旧设备回灌/本地残存，也一律不可见
+      var tombs = allTombs();
+      newNotes = newNotes.filter(function (n) { return n && tombs.indexOf(n.id) < 0; });
       // 数据有变化才重渲染（避免闪烁与循环）
       var changed = JSON.stringify([newNotes, im]) !== JSON.stringify([SB.notes, SB.inter]);
       SB.notes = newNotes; SB.inter = im;
@@ -494,7 +525,8 @@
     if (!SB.ready) return Promise.resolve();
     var cloudIds = {};
     SB.notes.forEach(function (n) { cloudIds[n.id] = true; });
-    var local = read(KEY.notes, []).filter(function (n) { return n.visibility === 'public' && !n.draft && !cloudIds[n.id]; });
+    var tombs = allTombs();
+    var local = read(KEY.notes, []).filter(function (n) { return n.visibility === 'public' && !n.draft && !cloudIds[n.id] && tombs.indexOf(n.id) < 0; });
     SB.seedPushed = true;
     write('wenjian_seedpushed', true);
     if (!local.length) return Promise.resolve();
@@ -505,11 +537,12 @@
       return Promise.all(jobs);
     }).then(function () { return sbPull(true); }).then(function () { if (window.App && window.App.rerender) window.App.rerender(); });
   }
-  // 合并：云端优先，本地按 id 去重补充
+  // 合并：云端优先，本地按 id 去重补充；墓碑名单里的手账全端隐藏
   function mergedNotes() {
+    var tombs = allTombs();
     var map = {};
-    read(KEY.notes, []).forEach(function (n) { if (n.id) map[n.id] = n; });
-    SB.notes.forEach(function (n) { if (n && n.id) map[n.id] = n; });
+    read(KEY.notes, []).forEach(function (n) { if (n.id && tombs.indexOf(n.id) < 0) map[n.id] = n; });
+    SB.notes.forEach(function (n) { if (n && n.id && tombs.indexOf(n.id) < 0) map[n.id] = n; });
     return Object.keys(map).map(function (k) { return map[k]; });
   }
   function mergeBoxes(a, b) {
