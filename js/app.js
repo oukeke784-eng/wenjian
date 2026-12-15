@@ -472,7 +472,9 @@
   function viewProfile() {
     var me = S.getMe();
     return header('编辑资料', '#mine') + '<div class="page">' +
-      '<div class="card form"><div class="av-up">' + (me.avatar ? '<img src="' + me.avatar + '" alt="">' : '<div class="avatar b">' + esc(me.nickname.slice(0, 1)) + '</div>') + '<label class="img-add" style="width:64px;height:64px"><span style="font-size:18px">＋</span><span>换头像</span><input type="file" id="pfAvatar" accept="image/*"></label></div><label>昵称 · 名字即账号</label><input id="pfNick" maxlength="20" value="' + esc(me.nickname) + '"><label>简介</label><input id="pfBio" maxlength="40" value="' + esc(me.bio || '') + '"><div class="hint b" style="margin:-6px 0 12px">同一个名字在任何手机上登录都是同一个账号：你发过的手账永远归在你的名字下。改名等于换账号，旧名字下的手账仍归旧名字。</div><button class="btn big" id="pfSave">保存</button></div>' +
+      '<div class="card form"><div class="av-up">' + (me.avatar ? '<img src="' + me.avatar + '" alt="">' : '<div class="avatar b">' + esc(me.nickname.slice(0, 1)) + '</div>') + '<label class="img-add" style="width:64px;height:64px"><span style="font-size:18px">＋</span><span>换头像</span><input type="file" id="pfAvatar" accept="image/*"></label></div><label>昵称 · 名字即账号</label><input id="pfNick" maxlength="20" value="' + esc(me.nickname) + '"><label>简介</label><input id="pfBio" maxlength="40" value="' + esc(me.bio || '') + '"><div class="hint b" style="margin:-6px 0 12px">名字全站唯一，认领后别人占不了；改名等于换账号，旧名字下的手账仍归旧名字。</div><button class="btn big" id="pfSave">保存</button></div>' +
+      '<div class="card form"><label>账号恢复码</label><div class="code-row"><b class="b" id="pfCode">' + esc(me.code || '——') + '</b><button class="btn ghost" id="pfCopy">复制</button></div><div class="hint b">换新手机时，在下面输入这个名字 + 恢复码，就能找回账号和你的全部手账。不想自己命名的也一样——凭恢复码就能找回。</div></div>' +
+      '<div class="card form"><label>找回 / 登录已有账号</label><input id="pfLoginName" maxlength="20" placeholder="名字（记得就填，可不填）"><input id="pfLoginCode" maxlength="8" placeholder="恢复码（必填）" style="text-transform:uppercase"><button class="btn big" id="pfLogin">找回并登录</button></div>' +
       '</div>';
   }
 
@@ -554,10 +556,46 @@
     var ps = document.getElementById('pfSave');
     if (ps) ps.addEventListener('click', function () {
       var me = S.getMe();
-      me.nickname = document.getElementById('pfNick').value.trim() || me.nickname;
-      me.bio = document.getElementById('pfBio').value.trim();
+      var nn = document.getElementById('pfNick').value.trim() || me.nickname;
+      var bio = document.getElementById('pfBio').value.trim();
+      if (nn !== me.nickname && S.accNameTaken(nn, me.id)) {
+        toast('这个名字已被别人占用，换一个吧'); return;
+      }
+      me.nickname = nn; me.bio = bio;
       S.setMe(me); S.repairIdentity && S.repairIdentity();
-      toast('已保存 · 你现在以「' + me.nickname + '」的身份发帖'); nav('mine');
+      var btn = this; btn.disabled = true;
+      toast('已保存 · 正在认领名字…');
+      S.accRegister(me).then(function (row) {
+        btn.disabled = false;
+        if (row && row.code === -1) {
+          // 云端刚被别人抢注：留在本页让用户改名
+          toast('这个名字刚被别人认领，请换一个'); render();
+          return;
+        }
+        if (row && row.code && me.code !== row.code) { me.code = row.code; S.setMe(me); }
+        toast('已保存 · 你现在以「' + me.nickname + '」的身份发帖'); nav('mine');
+      });
+    });
+    // 复制恢复码
+    var pcp = document.getElementById('pfCopy');
+    if (pcp) pcp.addEventListener('click', function () {
+      var code = (document.getElementById('pfCode') || {}).textContent || '';
+      function done() { toast('恢复码已复制，请妥善保存'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, done);
+      else done();
+    });
+    // 找回 / 登录已有账号
+    var plg = document.getElementById('pfLogin');
+    if (plg) plg.addEventListener('click', function () {
+      var name = document.getElementById('pfLoginName').value.trim();
+      var code = document.getElementById('pfLoginCode').value.trim();
+      plg.disabled = true; toast('正在找回…');
+      S.recoverAccount(name, code).then(function (res) {
+        plg.disabled = false;
+        if (res.code !== 0) { toast(res.msg || '找回失败'); return; }
+        S.repairIdentity && S.repairIdentity();
+        toast('已登录为「' + res.me.nickname + '」'); nav('mine');
+      });
     });
     // 向导（若在此页）
     if (route === 'wizard' && window.Wizard) window.Wizard.init(state, render, toast);

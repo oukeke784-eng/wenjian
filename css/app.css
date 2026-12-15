@@ -293,3 +293,7 @@ body{
 .pk-set{position:absolute;bottom:4px;left:4px;background:rgba(255,255,255,.85);color:#5F5E5A;font-size:11px;border-radius:8px;padding:1px 7px;cursor:pointer}
 .pk-acts{display:flex;gap:10px;margin-top:14px;justify-content:center}
 .pk-acts .btn{padding:9px 22px}
+
+/* 账号恢复码 */
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgba(72, 116, 203, .08); border: 1px dashed rgba(72, 116, 203, .35); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+.code-row b { font-size: 22px; letter-spacing: 4px; color: #4874CB; }

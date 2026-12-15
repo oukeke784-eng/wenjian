@@ -30,6 +30,71 @@
     try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('存储失败', e); }
   }
 
+  // ===== 账号注册表（名字唯一占用 + 恢复码找回）=====
+  var KEY_ACC = 'wenjian_accounts';
+  var ACC = { ready: false, list: [] };
+  function genCode() {
+    var c = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', s = '';
+    for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)];
+    return s;
+  }
+  function accPull() {
+    if (!isCloud()) return Promise.resolve();
+    return sbFetch(KEY_ACC + '?select=id,name,code').then(function (r) {
+      return r.ok ? r.json() : [];
+    }).then(function (rows) {
+      if (!Array.isArray(rows)) { ACC.ready = false; return; }
+      ACC.ready = true; ACC.list = rows;
+    }).catch(function () { ACC.ready = false; });
+  }
+  // 名字是否已被别人占用（云端不可用时放行，本地模式不受影响）
+  function accNameTaken(name, selfId) {
+    var s = String(name || '').trim().toLowerCase();
+    if (!s) return false;
+    return ACC.list.some(function (a) {
+      return String(a.name || '').trim().toLowerCase() === s && a.id !== selfId;
+    });
+  }
+  // 认领名字：注册到云端（表未建/断网时静默降级）
+  function accRegister(me) {
+    if (!isCloud() || !ACC.ready) return Promise.resolve(null);
+    var name = String(me.nickname || '').trim();
+    var dup = accNameTaken(name, me.id);
+    if (dup) return Promise.resolve({ code: -1, msg: '这个名字已被占用' });
+    var exist = null;
+    ACC.list.forEach(function (a) { if (a.id === me.id) exist = a; });
+    var row = { id: me.id, name: name, code: (me.code || (exist && exist.code) || genCode()).toUpperCase() };
+    if (exist) row.code = exist.code;
+    return sbFetch(KEY_ACC + '?on_conflict=id', {
+      method: 'POST',
+      headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
+      body: JSON.stringify(row)
+    }).then(function (r) {
+      if (!r.ok) return null;
+      if (!exist) ACC.list.push(row);
+      return row;
+    }).catch(function () { return null; });
+  }
+  // 找回登录：恢复码必填，名字可选校验
+  function accRecover(name, code) {
+    var test = String(code || '').trim().toUpperCase();
+    if (!test) return Promise.resolve({ code: -1, msg: '请输入恢复码' });
+    return sbFetch(KEY_ACC + '?select=id,name,code').then(function (r) {
+      return r.ok ? r.json() : [];
+    }).then(function (rows) {
+      if (!Array.isArray(rows)) return { code: -2, msg: '云端暂不可用，稍后再试' };
+      var nm = String(name || '').trim().toLowerCase();
+      var hit = null;
+      rows.forEach(function (a) {
+        if (String(a.code || '').toUpperCase() !== test) return;
+        if (nm && String(a.name || '').trim().toLowerCase() !== nm) return;
+        hit = a;
+      });
+      if (!hit) return { code: -1, msg: '名字或恢复码不对' };
+      return { code: 0, account: hit };
+    }).catch(function () { return { code: -2, msg: '云端暂不可用，稍后再试' }; });
+  }
+
   // ===== 身份（名字即账号）=====
   // 账号 id 由名字哈希派生：同一名字在任何设备都得到同一 id，
   // 因此同名即同号——改名等于换账号，旧名字下的手账归旧名字。
@@ -69,12 +134,13 @@
     var me = read(KEY.me, null);
     if (!me) {
       var num = String(Date.now()).slice(-4);
-      me = { id: hashName('采集者 ' + num), nickname: '采集者 ' + num, bio: '', avatar: '' };
+      me = { id: hashName('采集者 ' + num), nickname: '采集者 ' + num, bio: '', avatar: '', code: genCode() };
       write(KEY.me, me);
     } else {
       // 名字即账号：id 始终跟随当前名字（旧设备随机 id 自动升级）
       var cid = hashName(me.nickname);
       if (cid && me.id !== cid) { me.id = cid; write(KEY.me, me); }
+      if (!me.code) { me.code = genCode(); write(KEY.me, me); }
     }
     return me;
   }
@@ -447,11 +513,51 @@
   window.Store = {
     mode: mode,
     getMe: getMe, setMe: setMe, repairIdentity: repairAuthorIds,
+    accPull: accPull, accRegister: accRegister, accNameTaken: accNameTaken, accRecover: accRecover,
+    _accList: function () { return ACC.list; }, _accReady: function () { return ACC.ready; },
+    recoverAccount: function (name, code) {
+      return accRecover(name, code).then(function (res) {
+        if (res.code !== 0) return res;
+        var a = res.account;
+        var me = {
+          id: a.id || hashName(a.name),
+          nickname: a.name,
+          bio: '', avatar: '',
+          code: String(a.code || '').toUpperCase()
+        };
+        setMe(me);
+        return { code: 0, me: me };
+      });
+    },
     listNotes: listNotes, getNote: getNote, saveNote: saveNote, deleteNote: deleteNote, myNotes: myNotes,
     toggle: toggle, stats: stats, isLiked: isLiked, isCollected: isCollected, getInteractions: getInteractions,
     getNotifications: getNotifications,
     getFollows: getFollows, toggleFollow: toggleFollow, isFollowing: isFollowing,
     seed: seed,
-    refreshRemote: function () { return sbPull(false).then(function () { return sbSeedPush(); }); }
+    refreshRemote: function () {
+      return sbPull(false).then(function () { return sbSeedPush(); }).then(function () {
+        return accPull();
+      }).then(function () {
+        // 启动认领：把当前名字注册到云端（别人就占不了这个名字）
+        function claim() { return accRegister(getMe()); }
+        return claim().then(function (row) {
+          if (row && row.code === -1) {
+            // 自动生成的名字撞了：换个随机名重试一次
+            var me = getMe();
+            me.nickname = '采集者 ' + Math.floor(1000 + Math.random() * 9000);
+            me.id = hashName(me.nickname);
+            write(KEY.me, me);
+            return claim();
+          }
+          return row;
+        }).then(function (row) {
+          // 以云端登记的恢复码为准（同名多设备共享同一码）
+          if (row && row.code) {
+            var me = getMe();
+            if (me.code !== row.code) { me.code = row.code; write(KEY.me, me); }
+          }
+        });
+      });
+    }
   };
 })();
