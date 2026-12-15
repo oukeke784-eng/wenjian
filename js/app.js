@@ -40,6 +40,8 @@
   // ============ 路由 ============
   function render() {
     route = window.location.hash.replace('#', '') || 'community';
+    // 公共社区：拉取云端最新（store 内部 10s 节流；云端为空时自动推送本地演示案例）
+    if (window.Store && window.Store.refreshRemote && route === 'community') window.Store.refreshRemote();
     window.scrollTo(0, 0);
     var html = '';
     if (route === 'community') html = viewCommunity();

@@ -1,13 +1,15 @@
 /* 闻见 · 数据层
- * 默认：浏览器 localStorage —— 打开就能写、能存、刷新不丢。
- * 可选：填入 SUPABASE.url + SUPABASE.key 即切换为云端多用户（别人能看到你的记录）。
- * 两张表：notes(手账) / interactions(赞评藏)。首次使用自动建本地演示数据。
+ * 公共社区模式：Supabase 云端共享 —— 大家发的手账/赞/评互相可见。
+ * 私密与草稿只存本地不上云；云端不可用时自动回退本地，页面永远可用。
  */
 (function () {
   'use strict';
 
-  // ===== 云端配置（留空 = 本地模式）=====
-  var SUPABASE = { url: '', key: '' }; // 例：url:'https://xxxx.supabase.co', key:'eyJ...'
+  // ===== 云端配置（公共社区）=====
+  var SUPABASE = {
+    url: 'https://mvjvvktibuukoeoceovw.supabase.co',
+    key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12anZ2a3RpYnV1a29lb2Nlb3Z3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMTcwNzYsImV4cCI6MjExMjg5MzA3Nn0.c2yxmE8GcyPLQIBE31ZlI901otKr9lKq6uqZWegNOnY'
+  };
 
   var KEY = {
     notes: 'wenjian_notes_v4',
@@ -143,7 +145,7 @@
   function listNotes() {
     seed();
     backfillCodes();
-    var notes = read(KEY.notes, []);
+    var notes = mergedNotes();
     var me = getMe();
     // 社区只展示公开且已发布的记录；草稿、私密一律不进社区（私密仅"我的"可见）
     return notes.filter(function (n) {
@@ -154,7 +156,7 @@
     seed();
     backfillCodes();
     var me = getMe();
-    var all = read(KEY.notes, []);
+    var all = mergedNotes();
     var n = all.find(function (x) { return x.id === id; });
     if (!n) return null;
     // 公开可看；私密/草稿仅作者可看
@@ -196,6 +198,9 @@
       }, note, { id: id, code: nextCode, codeCat: cat }));
     }
     write(KEY.notes, notes);
+    // 公共社区：公开非草稿 → 云端 upsert（私密/草稿只存本地）
+    var saved = notes.find(function (n) { return n.id === (note.id || ''); }) || notes[notes.length - 1];
+    if (isCloud() && saved && saved.visibility === 'public' && !saved.draft) sbUpsertNote(saved);
     return { code: 0, id: note.id };
   }
   function deleteNote(id) {
@@ -204,18 +209,20 @@
     var idx = notes.findIndex(function (n) { return n.id === id; });
     if (idx < 0) return { code: -1 };
     if (notes[idx].authorId !== me.id) return { code: -2, msg: '无权限' };
+    var wasPublic = notes[idx].visibility === 'public' && !notes[idx].draft;
     notes.splice(idx, 1);
     write(KEY.notes, notes);
+    if (isCloud() && wasPublic) sbDeleteNoteRow(id);
     return { code: 0 };
   }
   function myNotes() {
     var me = getMe();
-    return read(KEY.notes, []).filter(function (n) { return n.authorId === me.id; })
+    return mergedNotes().filter(function (n) { return n.authorId === me.id; })
       .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
   }
 
   // ===== 互动（赞/收藏/评论）=====
-  function getInteractions() { return read(KEY.interactions, {}); }
+  function getInteractions() { return mergedInter(); }
   function toggle(type, noteId, content) {
     var all = getInteractions();
     var me = getMe();
@@ -230,6 +237,12 @@
     } else if (i >= 0) { list.splice(i, 1); }
     else { list.push(me.id); }
     write(KEY.interactions, all);
+    // 公共社区：云端互动合并推送（云端盒子 ∪ 本地盒子）
+    if (isCloud() && SB.ready) {
+      var merged = mergeBoxes(SB.inter[key], all[key]);
+      SB.inter[key] = merged;
+      sbUpsertInter(key, merged);
+    }
     return { code: 0, active: type === 'comment' ? true : i < 0 };
   }
   function stats(noteId) {
@@ -242,9 +255,9 @@
   // ===== 通知（实时推导：别人赞/评/藏我的手账）=====
   function getNotifications() {
     var all = getInteractions(), me = getMe();
-    var myNotes = read(KEY.notes, []).filter(function (n) { return n.authorId === me.id && !n.draft; });
+    var myNotes = mergedNotes().filter(function (n) { return n.authorId === me.id && !n.draft; });
     var nameOf = {};
-    read(KEY.notes, []).forEach(function (n) { nameOf[n.authorId] = n.author; });
+    mergedNotes().forEach(function (n) { nameOf[n.authorId] = n.author; });
     var list = [];
     myNotes.forEach(function (n) {
       var box = all[n.id]; if (!box) return;
@@ -271,10 +284,90 @@
   }
   function isFollowing(uid) { return getFollows().indexOf(uid) >= 0; }
 
-  // ===== 云端预留（填 SUPABASE 配置后启用）=====
-  // 当前为本地模式；如需多用户共享，在 SUPABASE 填入项目 URL 与 anon key，
-  // 并在 Supabase 建两张表 notes / interactions（字段与本地对象一致），即可把下面函数改为 REST 调用。
-  function mode() { return isCloud() ? 'cloud' : 'local'; }
+  // ===== 云端同步核心（表不存在/断网时自动回退本地）=====
+  var SB = { ready: false, notes: [], inter: {}, lastPull: 0, seedPushed: false };
+  function sbFetch(p, opts) {
+    if (typeof fetch !== 'function') return Promise.reject(new Error('no fetch'));
+    return fetch(SUPABASE.url + '/rest/v1/' + p, Object.assign({ headers: { apikey: SUPABASE.key, Authorization: 'Bearer ' + SUPABASE.key, 'Content-Type': 'application/json' } }, opts || {}));
+  }
+  function sbPull(force) {
+    if (!isCloud()) return Promise.resolve();
+    var now = Date.now();
+    if (!force && now - SB.lastPull < 10000) return Promise.resolve();
+    SB.lastPull = now;
+    return Promise.all([
+      sbFetch('wenjian_notes?select=id,payload').then(function (r) { return r.ok ? r.json() : []; }),
+      sbFetch('wenjian_interactions?select=id,payload').then(function (r) { return r.ok ? r.json() : []; })
+    ]).then(function (res) {
+      if (!Array.isArray(res[0]) || !Array.isArray(res[1])) { SB.ready = false; return; }
+      SB.ready = true;
+      SB.notes = res[0].map(function (row) { return row.payload; }).filter(Boolean);
+      var im = {};
+      res[1].forEach(function (row) { if (row.payload) im[row.id] = row.payload; });
+      SB.inter = im;
+    }).catch(function () { SB.ready = false; });
+  }
+  function sbUpsertNote(n) {
+    return sbFetch('wenjian_notes?on_conflict=id', {
+      method: 'POST',
+      headers: Object.assign(sbFetch('').headers, { Prefer: 'resolution=merge-duplicates' }),
+      body: JSON.stringify({ id: n.id, payload: n })
+    }).catch(function () {});
+  }
+  function sbDeleteNoteRow(id) {
+    return sbFetch('wenjian_notes?id=eq.' + encodeURIComponent(id), { method: 'DELETE' }).catch(function () {});
+  }
+  function sbUpsertInter(id, payload) {
+    return sbFetch('wenjian_interactions?on_conflict=id', {
+      method: 'POST',
+      headers: Object.assign(sbFetch('').headers, { Prefer: 'resolution=merge-duplicates' }),
+      body: JSON.stringify({ id: id, payload: payload })
+    }).catch(function () {});
+  }
+  function sbSeedPush() {
+    // 云端为空时把本地公开手账（含演示案例）推上去；只做一次
+    if (SB.seedPushed || !SB.ready) return Promise.resolve();
+    var cloudIds = {};
+    SB.notes.forEach(function (n) { cloudIds[n.id] = true; });
+    var local = read(KEY.notes, []).filter(function (n) { return n.visibility === 'public' && !n.draft && !cloudIds[n.id]; });
+    SB.seedPushed = true;
+    if (!local.length) return Promise.resolve();
+    var all = getInteractions();
+    return Promise.all(local.map(function (n) { return sbUpsertNote(n); })).then(function () {
+      var jobs = [];
+      local.forEach(function (n) { if (all[n.id]) jobs.push(sbUpsertInter(n.id, all[n.id])); });
+      return Promise.all(jobs);
+    }).then(function () { return sbPull(true); }).then(function () { if (window.App && window.App.rerender) window.App.rerender(); });
+  }
+  // 合并：云端优先，本地按 id 去重补充
+  function mergedNotes() {
+    var map = {};
+    read(KEY.notes, []).forEach(function (n) { if (n.id) map[n.id] = n; });
+    SB.notes.forEach(function (n) { if (n && n.id) map[n.id] = n; });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+  function mergeBoxes(a, b) {
+    a = a || {}; b = b || {};
+    function union(x, y) { var out = (x || []).slice(); (y || []).forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); }); return out; }
+    var cm = {};
+    (a.comments || []).concat(b.comments || []).forEach(function (c) { if (!cm[c.id]) cm[c.id] = c; });
+    return {
+      likes: union(a.likes, b.likes),
+      collects: union(a.collects, b.collects),
+      comments: Object.keys(cm).map(function (k) { return cm[k]; })
+    };
+  }
+  function mergedInter() {
+    var local = read(KEY.interactions, {});
+    if (!SB.ready) return local;
+    var out = {}, ids = {};
+    Object.keys(local).forEach(function (k) { ids[k] = 1; });
+    Object.keys(SB.inter).forEach(function (k) { ids[k] = 1; });
+    Object.keys(ids).forEach(function (k) { out[k] = mergeBoxes(SB.inter[k], local[k]); });
+    return out;
+  }
+
+  function mode() { return isCloud() && SB.ready ? 'cloud' : 'local'; }
 
   window.Store = {
     mode: mode,
@@ -283,6 +376,7 @@
     toggle: toggle, stats: stats, isLiked: isLiked, isCollected: isCollected, getInteractions: getInteractions,
     getNotifications: getNotifications,
     getFollows: getFollows, toggleFollow: toggleFollow, isFollowing: isFollowing,
-    seed: seed
+    seed: seed,
+    refreshRemote: function () { return sbPull(true).then(function () { return sbSeedPush(); }); }
   };
 })();
