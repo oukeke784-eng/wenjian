@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<title>闻见 · 气味手账</title>
+<meta name="description" content="把闻到的变成看见的——香水感官手账，用香调轮、香韵、香势、香型轨迹精准描述一瓶香。">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app"></div>
+<div class="lightbox" id="lb" onclick="if(event.target===this)this.classList.remove('on')">
+  <span class="close" onclick="document.getElementById('lb').classList.remove('on')">×</span>
+  <img id="lbimg" src="" alt="放大预览">
+  <div class="lb-btns" id="lbBtns"></div>
+</div>
+<script src="assets/case-imgs.js"></script>
+<script src="js/palette.js"></script>
+<script src="js/store.js"></script>
+<script src="js/wizard.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

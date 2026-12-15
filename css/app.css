@@ -1,0 +1,295 @@
+/* 闻见 · 气味手账 Web App
+ * 审美严格照《01_闻见_上线开发计划_含审美全参数.html》第4节逐参数落地：
+ * 4.5 卡片逐元素 / 4.6 色带 / 4.7 多图 / 4.9 图标动效 / 4.10 踩坑表
+ */
+@font-face{font-family:'WenKai';src:url('../assets/wenkai.woff2') format('woff2');font-display:swap}
+:root{
+  --paper:#FDF3E1; --card:#fff2df; --neutral:#f2f7f3;
+  --ink:#2b2b2b; --soft:#5F5E5A; --faint:#888780; --line:rgba(43,43,43,.12);
+  --brand:#0F6E56; --amber:#BA7517; --purple:#B9B3D8; --gray:#ececec;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:auto}
+body{
+  font-family:"Microsoft YaHei","PingFang SC",sans-serif;
+  background:#eceae2;color:var(--ink);line-height:1.7;font-size:15px;
+  -webkit-font-smoothing:antialiased;
+  display:flex;justify-content:center;min-height:100vh;
+}
+.b{font-family:'WenKai','STKaiti','KaiTi',serif;font-weight:400}
+
+/* ===== 手机壳：App 永远是"手机里的闻见" ===== */
+#app{
+  width:100%;max-width:470px;min-height:100vh;background:var(--paper);
+  position:relative;box-shadow:0 0 40px rgba(0,0,0,.12);
+}
+/* 全站底 Paper001 细纹（染米白50%——长列表保持干净） */
+#app::before{content:'';position:absolute;inset:0;background:url('../assets/paper_001.webp') repeat;background-size:260px;opacity:.5;pointer-events:none}
+#app>*{position:relative;z-index:1}
+.page{padding:18px 20px 92px}
+
+/* ===== 品牌头（照权威：品牌名+采集日期）===== */
+.hd{height:52px;display:flex;align-items:center;gap:10px;padding:0 20px;background:rgba(253,243,225,.94);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;backdrop-filter:blur(6px)}
+.hd .title{font-family:'WenKai';font-size:21px;letter-spacing:1px;flex:1;color:var(--ink)}
+.hd .back{font-size:30px;color:var(--soft);text-decoration:none;width:30px;line-height:1}
+.hd-r{width:30px}
+.brandhead{display:flex;justify-content:space-between;align-items:baseline;padding:16px 2px 10px}
+.brandhead .name{font-family:'WenKai';font-size:20px;letter-spacing:1px}
+.brandhead .date{font-family:'WenKai';font-size:11px;color:var(--soft)}
+.top{display:flex;align-items:center;gap:10px;padding:14px 0 10px}
+.top .brand{font-size:30px;letter-spacing:3px}
+.searchbtn{flex:1;display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:12px;padding:9px 13px;color:var(--faint);text-decoration:none;font-size:17px}
+.searchbtn .b{font-size:13px}
+
+/* ===== 手账卡片：Paper003 云纹 + rgba(253,243,225,.62) 染色（4.5）===== */
+.card{
+  position:relative;background:var(--card);
+  border:1px solid var(--line);border-radius:13px;
+  margin-bottom:14px;overflow:hidden;padding:14px 16px;
+}
+.card>.cloud{position:absolute;inset:0;background:url('../assets/paper_003.webp') repeat;background-size:220px;opacity:.35;pointer-events:none}
+.card>.inner{position:relative;z-index:1;padding:0}
+.rowlink{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
+.rowlink>span:first-child{flex:1}
+.arw{font-size:24px;color:var(--faint)}
+
+/* 默认态三图：grid 固定列宽 1.2fr 1fr 1fr · gap3 · 高80 · 2px白边 · 第3张斜3°（4.5）*/
+.thumb{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:3px;margin-bottom:12px}
+.thumb img{width:100%;height:80px;object-fit:cover;border:2px solid #fff;border-radius:2px;filter:saturate(.85) contrast(.9) sepia(.08);display:block}
+.thumb img.tilt{transform:rotate(3deg);position:relative;z-index:2}
+/* 展开九宫格：全端正（4.5）*/
+.grid9{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-bottom:12px}
+.grid9 img{width:100%;aspect-ratio:1;object-fit:cover;filter:saturate(.85) contrast(.9) sepia(.08);display:block}
+
+/* 卡片文字（4.5 逐元素）*/
+.sname{font-family:'WenKai';font-size:18px;line-height:1.35;margin-bottom:7px}
+.origin{display:flex;align-items:center;gap:7px;margin:-2px 0 10px}
+.origin .src{font-family:'WenKai';font-size:11px;padding:2px 9px;border-radius:9px;border:1px solid var(--amber);background:#F5EBDC;color:#854F0B}
+.origin .perf{font-family:'WenKai';font-size:11px;color:var(--soft)}
+.origin .perf::before{content:"调香师：";color:var(--faint)}
+.badge{font-family:"Microsoft YaHei",sans-serif;font-size:10px;padding:1px 7px;border-radius:7px;background:#E1F5EE;color:var(--brand);border:1px solid rgba(15,110,86,.3)}
+/* 香调轮细线：两侧1px #C9A0D8 + 中间文楷13px #72243E */
+.famline{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.famline .ln{height:1px;background:#C9A0D8;flex:1}
+.famline .txt{font-family:'WenKai';font-size:13px;color:#72243E;white-space:nowrap}
+.specs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.spec{font-family:'WenKai';font-size:11px;padding:2px 9px;border-radius:9px;border:1px solid rgba(43,43,43,.13);background:rgba(242,247,243,.95);color:#444441}
+.spec .k{color:var(--faint);margin-right:4px}
+/* 香韵标签：文楷11px 按4.2韵色，深浅=主辅层级（4.2⑥）*/
+.rhymes{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:9px}
+.rh{font-family:'WenKai';font-size:11px;padding:2px 8px;border-radius:9px;border:1px solid rgba(43,43,43,.12);color:#2b2b2b}
+.rh.dim{opacity:.82}
+.rh.citrus{background:#F2D75B;color:#412402}
+.rh.sweet{background:#E8A9B8;color:#4B1528}
+.rh.fresh{background:#F7F0DF;color:#444441;border-color:rgba(43,43,43,.2)}
+.rh.wood{background:#639922;color:#fff;border-color:#3B6D11}
+.rh.animal{background:#993C1D;color:#fff;border-color:#712B13}
+.rh.grass{background:#9ed4ba;color:#1F4A38}
+.rh.green{background:#C0DD97;color:#3A4A14}
+.rh.amberc{background:#BA7517;color:#fff}
+.rh.musk{background:#993C1D;color:#fff;border-color:#712B13}
+.rh.fruity{background:#F2C14E;color:#412402}
+/* 色带：高18px 5px圆角 带段内文字（4.6）*/
+.strip{height:18px;border-radius:5px;border:1px solid rgba(43,43,43,.14);display:flex;overflow:hidden;margin:2px 0 10px}
+.strip .seg{display:flex;align-items:center;justify-content:center;font-family:'WenKai';font-size:9px;min-width:0;white-space:nowrap;overflow:hidden;color:#412402}
+.strip .seg.dark{color:#fff}
+.strip .seg.mid{color:#4B1528}
+.attrs{display:flex;gap:5px;margin-bottom:3px}
+.shi{font-family:'WenKai';font-size:11px;padding:2px 8px;border-radius:9px;background:rgba(242,247,243,.95);color:#444441;border:1px solid rgba(43,43,43,.14)}
+.state{font-family:'WenKai';font-size:11px;padding:2px 8px;border-radius:9px;background:rgba(225,245,238,.92);color:var(--brand);border:1px solid rgba(15,110,86,.25)}
+/* 三段原文：阶段名#185FA5 代表物暖底标签归位（4.5）*/
+.stage{margin-top:10px;padding-top:9px;border-top:1px dashed rgba(43,43,43,.15)}
+.stage .sh{display:flex;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap}
+.stage .sn{font-family:'Microsoft YaHei','PingFang SC',sans-serif;font-size:11px;color:#185FA5}
+.stage .mats{display:flex;flex-wrap:wrap;gap:4px}
+.mat{font-family:'WenKai';font-size:11px;padding:2px 8px;border-radius:9px;background:rgba(250,238,218,.92);color:#854F0B;border:1px solid rgba(186,117,23,.3)}
+.stage .raw{font-family:'WenKai';font-size:12px;line-height:1.7;color:var(--ink);margin-top:5px}
+/* meta 行 */
+.meta{display:flex;justify-content:space-between;font-family:'WenKai';font-size:11px;color:var(--soft);padding-top:9px;border-top:1px dashed rgba(43,43,43,.16);margin-top:11px}
+.foldbtn{font-family:"Microsoft YaHei",sans-serif;font-size:12px;color:var(--faint);text-align:center;margin-top:8px;cursor:pointer}
+
+/* 互动条（雅黑——导航控件清晰第一）*/
+.acts{display:flex;justify-content:space-around;border-top:1px solid rgba(43,43,43,.1);padding:10px 0 11px;margin:11px -16px -14px;font-family:"Microsoft YaHei",sans-serif;font-size:13px}
+.act{color:var(--soft);text-decoration:none;cursor:pointer}
+.act.on{color:#D4537E}
+.act.collect.on{color:var(--amber)}
+
+/* banner 行 */
+.kbanner,.samebottle,.rowlink{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
+.kbanner>span:nth-child(2),.samebottle>span:nth-child(2),.rowlink>div{flex:1;display:flex;flex-direction:column}
+.kbanner b,.samebottle b{font-family:'WenKai';font-size:17px;font-weight:400}
+.kbanner small,.samebottle small{font-family:'WenKai';font-size:12px;color:var(--soft);margin-top:2px}
+.kicon{width:42px;height:42px;border-radius:11px;background:var(--amber);color:#fff;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none;font-family:'WenKai'}
+.section-title{font-family:'WenKai';font-size:16px;color:var(--soft);margin:14px 0 12px;padding-left:9px;border-left:3px solid var(--purple)}
+
+/* 筛选 chip（雅黑）*/
+.filters{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.chip{font-family:"Microsoft YaHei",sans-serif;font-size:13px;white-space:nowrap;padding:7px 15px;border-radius:12px;border:1px solid rgba(43,43,43,.14);color:var(--soft);text-decoration:none;background:rgba(255,255,255,.6);cursor:pointer}
+.chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+
+/* 底栏（雅黑 · 未选中#888780 选中#2b2b2b · 1.5px线性图标）*/
+.tabbar{position:sticky;bottom:0;max-width:470px;margin:0 auto;height:56px;background:rgba(253,243,225,.97);border-top:1px solid rgba(43,43,43,.1);display:flex;z-index:30}
+.tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-decoration:none;color:var(--faint);font-family:"Microsoft YaHei",sans-serif;font-size:11px}
+.tabbar a .ic{font-size:20px;line-height:1.1;font-weight:300}
+.tabbar a.on{color:var(--ink);font-weight:500}
+
+/* 按钮 */
+.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--brand);color:#fff;border:none;border-radius:12px;padding:10px 20px;font-family:'Microsoft YaHei','PingFang SC',sans-serif;font-size:15px;text-decoration:none;cursor:pointer;flex:1}
+.btn.big{display:flex;width:100%;padding:13px;margin-top:16px;font-size:17px}
+.btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--brand)}
+.btn.danger{background:transparent;color:#A32D2D;border:1px solid #A32D2D}
+
+/* 记录首页 */
+.hero{text-align:center}
+.hero .htitle{font-size:28px}
+.hero .hsub{font-size:15px;color:var(--soft);margin:5px 0 2px}
+.stitle{font-family:'WenKai';font-size:17px;margin-bottom:8px}
+.step{display:flex;align-items:center;gap:13px;padding:9px 0;border-bottom:1px dashed rgba(43,43,43,.1)}
+.step:last-child{border:none}
+.step .n{font-family:"Microsoft YaHei",sans-serif;font-size:12px;width:28px;height:28px;border-radius:50%;background:#E6F1FB;color:#0C447C;display:flex;align-items:center;justify-content:center}
+.step .b{font-size:16px}
+
+/* 我的 */
+.avatar{width:54px;height:54px;border-radius:50%;background:#E6F1FB;color:#0C447C;font-size:23px;display:flex;align-items:center;justify-content:center;flex:none;font-family:'WenKai'}
+.nick{font-family:'WenKai';font-size:20px}
+.bio{font-size:12px;color:var(--soft);margin-top:2px}
+.stats{display:flex;padding:14px 8px}
+.stats>div{flex:1;text-align:center;display:flex;flex-direction:column}
+.stats b{font-family:"Microsoft YaHei",sans-serif;font-size:22px}
+.stats span{font-size:12px;color:var(--soft)}
+.mi{display:flex;align-items:center;padding:13px 0;border-bottom:1px dashed rgba(43,43,43,.1);text-decoration:none;color:var(--ink)}
+.mi:last-child{border:none}
+.mi b{font-size:16px;flex:1;font-weight:400}
+.mode-note{font-size:11px;color:var(--faint);text-align:center;margin-top:18px}
+
+/* 同瓶共闻 / 搜索 */
+.bottle{text-align:center}
+.bname{font-size:24px}
+.bsrc{font-size:13px;color:var(--soft);margin-top:3px}
+.bcnt{font-size:13px;color:var(--brand);margin-top:5px}
+.tip{font-family:'WenKai';font-size:14px;color:var(--soft);padding-left:9px;border-left:3px solid var(--purple);margin-bottom:13px}
+.rc{padding:0}
+.who{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.ava{width:34px;height:34px;border-radius:50%;background:#E6F1FB;color:#0C447C;font-size:15px;display:flex;align-items:center;justify-content:center;font-family:'WenKai';flex:none}
+.nm{font-family:'WenKai';font-size:15px;flex:1}
+.quote{font-family:'WenKai';font-size:16px;line-height:1.7}
+.sbox{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.75);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:19px;color:var(--faint)}
+.sbox input{flex:1;min-width:0;border:none;background:transparent;font-size:14px;outline:none}
+.hint{text-align:center;color:var(--faint);font-size:14px;margin-top:36px;font-family:'Microsoft YaHei',sans-serif}
+.rt{font-size:12px;color:var(--soft);margin:11px 0;font-family:'Microsoft YaHei',sans-serif}
+.res{display:block;text-decoration:none;color:var(--ink);padding:0}
+.rt2{font-family:'WenKai';font-size:16px}
+.rd{font-size:12px;color:var(--soft);margin-top:3px}
+
+/* 科普 */
+.khead{display:flex;align-items:center;gap:13px}
+.kavatar{width:52px;height:52px;border-radius:14px;background:var(--amber);color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;font-family:'WenKai';flex:none}
+.kname{font-size:20px}
+.kdesc{font-size:12px;color:var(--soft)}
+.kc-cat{font-family:"Microsoft YaHei",sans-serif;font-size:11px;color:#854F0B;background:#F5EBDC;padding:2px 9px;border-radius:7px}
+.kc-title{font-family:'WenKai';font-size:17px;margin-top:7px}
+.kc-sum{font-size:14px;color:var(--soft);margin-top:7px;line-height:1.85}
+
+/* 表单 / 向导 */
+.form label{display:block;font-size:14px;color:var(--soft);margin:12px 0 5px}
+.form input,.form textarea{width:100%;border:1px solid rgba(43,43,43,.16);border-radius:10px;padding:10px 12px;background:#fff;font-size:14px;font-family:inherit;resize:vertical}
+.wiz-steps{display:flex;justify-content:space-between;margin-bottom:18px}
+.wiz-steps i{font-family:"Microsoft YaHei",sans-serif;font-style:normal;font-size:11px;width:25px;height:25px;border-radius:50%;background:var(--gray);color:var(--faint);display:flex;align-items:center;justify-content:center}
+.wiz-steps i.on{background:var(--brand);color:#fff}
+.wiz-steps i.done{background:var(--purple);color:#fff}
+.wiz-title{font-family:'WenKai';font-size:20px;margin-bottom:12px}
+.wiz-tip{font-family:'WenKai';font-size:13px;color:var(--soft);margin-bottom:11px}
+.opt-grid{display:flex;flex-wrap:wrap;gap:7px}
+.opt{font-family:'WenKai',serif;font-size:15px;padding:8px 14px;border-radius:11px;border:1px solid rgba(43,43,43,.15);background:rgba(255,255,255,.7);cursor:pointer}
+.opt.sel{border:2px solid var(--brand);background:rgba(15,110,86,.08)}
+.opt.main{border:3px solid var(--brand)}
+.opt.sub{border:3px solid var(--amber)}
+.refcard{background:#fff;border:1px solid var(--line);border-radius:11px;padding:13px;margin-top:12px;font-size:13px;color:var(--soft);line-height:1.7}
+.refcard b{font-family:'WenKai';color:var(--brand);font-size:16px;font-weight:400;display:block;margin-bottom:3px}
+.wiz-nav{display:flex;gap:11px;margin-top:22px}
+.img-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:11px 0}
+.img-pick .cell{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;border:2px solid transparent}
+.img-pick .cell.main{border-color:var(--brand)}
+.img-pick img{width:100%;height:100%;object-fit:cover;filter:saturate(.85) contrast(.9) sepia(.08)}
+.img-pick .main-tag{position:absolute;top:3px;right:3px;background:var(--brand);color:#fff;font-family:"Microsoft YaHei",sans-serif;font-size:10px;padding:1px 6px;border-radius:6px}
+.img-pick .set-main{position:absolute;bottom:3px;left:3px;right:3px;background:rgba(0,0,0,.5);color:#fff;font-family:"Microsoft YaHei",sans-serif;font-size:11px;border:none;border-radius:6px;padding:3px;cursor:pointer}
+.img-add{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:1px dashed var(--faint);border-radius:8px;color:var(--faint);font-size:12px;cursor:pointer;flex-direction:column;gap:4px}
+.img-add input{display:none}
+.stage-input{margin:11px 0;padding:11px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.5)}
+.stage-input .lb{font-family:'WenKai';font-size:15px;color:#185FA5;margin-bottom:5px}
+.stage-input input,.stage-input textarea{width:100%;border:1px solid rgba(43,43,43,.16);border-radius:8px;padding:8px 10px;font-size:13px;background:#fff;margin-bottom:5px;font-family:inherit}
+
+/* 空态 / toast / 灯箱 */
+.empty{text-align:center;color:var(--faint);font-size:14px;padding:55px 20px;font-family:'Microsoft YaHei',sans-serif}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%) translateY(10px);background:rgba(43,43,43,.92);color:#fff;padding:9px 19px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;z-index:100;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.lightbox{display:none;position:fixed;inset:0;background:rgba(30,28,24,.95);z-index:99;align-items:center;justify-content:center;padding:16px;flex-direction:column}
+.lightbox.on{display:flex}
+.lightbox img{max-width:100%;max-height:78vh;object-fit:contain;border-radius:6px}
+.lightbox .lb-btns{display:flex;gap:13px;margin-top:18px;width:100%;max-width:380px}
+.lightbox .close{position:absolute;top:14px;right:19px;color:#fff;font-size:30px;cursor:pointer;line-height:1}
+
+/* 详情评论区 */
+.comments{margin-top:20px}
+.comments .ct{font-family:'WenKai';font-size:16px;color:var(--soft);margin-bottom:10px}
+.cm{padding:10px 0;border-bottom:1px dashed rgba(43,43,43,.12);display:flex;gap:10px;font-size:14px}
+.cm b{font-family:'WenKai';color:var(--brand);font-weight:400}
+.cm span{font-family:'WenKai';color:var(--ink)}
+.cempty{color:var(--faint);font-size:14px;padding:10px 0;font-family:'Microsoft YaHei',sans-serif}
+.cbox{display:flex;gap:8px;margin-top:14px}
+.cbox input{flex:1;min-width:0;border:1px solid rgba(43,43,43,.16);border-radius:10px;padding:9px 12px;background:#fff;font-size:14px;outline:none}
+.cbox input:focus{border-color:var(--brand)}
+.cbox .btn{flex:0 0 auto;padding:9px 18px;font-size:14px;border-radius:10px}
+.row-btns{display:flex;gap:10px;margin:16px 0}
+
+/* 向导·已选香调确认条 */
+.pickbar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--brand);border-radius:11px;padding:11px 15px;margin-bottom:14px}
+.pickbar .pb-l{font-family:'WenKai';font-size:13px;color:var(--soft)}
+.pickbar .pb-v{font-family:'WenKai';font-size:17px;color:var(--brand);flex:1}
+
+/* 我的板块：通知 / 关注 / 头像 */
+.mbadge{font-family:"Microsoft YaHei",sans-serif;font-size:11px;background:var(--amber);color:#fff;border-radius:9px;padding:1px 8px;margin-right:4px}
+.avatar{object-fit:cover}
+.notif{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
+.notif .nic{width:38px;height:38px;border-radius:50%;background:#F5EBDC;display:flex;align-items:center;justify-content:center;flex:none;color:#854F0B;font-size:16px}
+.notif .tx{flex:1;display:flex;flex-direction:column;font-size:14px;line-height:1.55}
+.notif .tx b{font-weight:400}
+.notif .tx small{font-family:'WenKai';font-size:11px;color:var(--faint);margin-top:2px}
+.notif .arw{font-size:22px;color:var(--faint)}
+.fg{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fg .who{flex:1;display:flex;align-items:center;gap:9px}
+.fg .fg-c{font-size:12px;color:var(--soft);font-family:'WenKai'}
+.fg .btn{flex:0 0 auto;padding:7px 14px;font-size:13px}
+.av-up{display:flex;align-items:center;gap:14px}
+.av-up img{width:56px;height:56px;border-radius:50%;object-fit:cover}
+
+/* 修复：profile 头像被 .rowlink>div{flex:1} 拉伸成椭圆——恢复固定圆 */
+.profile .avatar{flex:0 0 auto;width:54px;height:54px}
+
+/* 同瓶共闻：群列表 / 日期 / 详情入口 */
+.bottle.rowlink{display:flex;align-items:center;gap:12px;text-align:left;text-decoration:none;color:var(--ink)}
+.bottle .binfo{flex:1}
+.bottle .bsrc{font-size:13px;color:var(--soft);margin-top:3px}
+.bottle .bcnt{font-size:12px;color:var(--brand);margin-top:4px}
+.rc{display:block;text-decoration:none;color:var(--ink)}
+.rc .who{display:flex;align-items:center;gap:9px}
+.rc .rcdate{font-family:'WenKai';font-size:12px;color:var(--faint);margin-left:auto}
+.rc .rhymes{margin-top:9px}
+.rc .quote{font-size:15px;line-height:1.7;color:var(--ink);margin-top:8px}
+
+/* 导出海报主按钮 */
+.export-btn{display:flex;align-items:center;justify-content:center;width:100%;margin:4px 0 2px;background:var(--brand);color:#fff;border-radius:12px;padding:12px;font-size:15px;font-family:'WenKai';text-decoration:none}
+
+/* 导出选图器（敲定流程：选4张+点「主」设主图） */
+.pk-box{width:min(94vw,430px)}
+.pk-title{font-size:14px;color:var(--soft);margin-bottom:10px;text-align:left}
+.pk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:44vh;overflow:auto}
+.pk-cell{position:relative;border:2px solid transparent;border-radius:8px;overflow:hidden;cursor:pointer;background:#fff}
+.pk-cell.sel{border-color:var(--brand)}
+.pk-cell img{width:100%;height:86px;object-fit:cover;display:block}
+.pk-no{position:absolute;top:4px;left:4px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;border-radius:8px;padding:1px 7px}
+.pk-main{position:absolute;bottom:4px;right:4px;background:#BA7517;color:#fff;font-size:11px;border-radius:8px;padding:1px 7px}
+.pk-set{position:absolute;bottom:4px;left:4px;background:rgba(255,255,255,.85);color:#5F5E5A;font-size:11px;border-radius:8px;padding:1px 7px;cursor:pointer}
+.pk-acts{display:flex;gap:10px;margin-top:14px;justify-content:center}
+.pk-acts .btn{padding:9px 22px}
