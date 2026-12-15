@@ -208,7 +208,8 @@
       '</div><div class="acts"><a class="act like ' + (S.isLiked(n.id) ? 'on' : '') + '" data-act="like" data-id="' + esc(n.id) + '">' + (S.isLiked(n.id) ? '♥' : '♡') + ' 赞 ' + ((n.baseLikes || 0) + st.likes) + '</a>' +
         '<a class="act" href="#detail/' + esc(n.id) + '">评 ' + st.comments.length + '</a>' +
         '<a class="act collect ' + (S.isCollected(n.id) ? 'on' : '') + '" data-act="collect" data-id="' + esc(n.id) + '">' + (S.isCollected(n.id) ? '★' : '☆') + ' 收藏 ' + ((n.baseCollects || 0) + st.collects) + '</a>' +
-        '<a class="act" data-act="export" data-id="' + esc(n.id) + '">🖼 海报</a></div>' +
+        '<a class="act" data-act="export" data-id="' + esc(n.id) + '">🖼 海报</a>' +
+        (n.authorId === S.getMe().id ? '<a class="act" data-act="del" data-id="' + esc(n.id) + '">🗑 删除</a>' : '') + '</div>' +
       '</article>';
   }
 
@@ -515,7 +516,7 @@
     document.querySelectorAll('[data-act="del"]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (!confirm('确定删除这条手账？')) return;
-        S.deleteNote(this.dataset.id); toast('已删除'); nav('my-notes');
+        S.deleteNote(this.dataset.id); toast('已删除'); render();
       });
     });
     // 导出

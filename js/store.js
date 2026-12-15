@@ -308,13 +308,20 @@
     ]).then(function (res) {
       if (!Array.isArray(res[0]) || !Array.isArray(res[1])) { SB.ready = false; return; }
       SB.ready = true;
-      SB.notes = res[0].map(function (row) { return row.payload; }).filter(Boolean);
+      var newNotes = res[0].map(function (row) { return row.payload; }).filter(Boolean);
       var im = {};
       res[1].forEach(function (row) { if (row.payload) im[row.id] = row.payload; });
-      SB.inter = im;
+      // 数据有变化才重渲染（避免闪烁与循环）
+      var changed = JSON.stringify([newNotes, im]) !== JSON.stringify([SB.notes, SB.inter]);
+      SB.notes = newNotes; SB.inter = im;
+      if (changed && window.App && window.App.rerender) window.App.rerender();
     }).catch(function () { SB.ready = false; });
   }
   function sbUpsertNote(n) {
+    // 乐观更新：先写内存缓存再发请求，渲染永远用最新状态
+    var at = -1;
+    for (var i = 0; i < SB.notes.length; i++) { if (SB.notes[i].id === n.id) { at = i; break; } }
+    if (at >= 0) SB.notes[at] = n; else SB.notes.push(n);
     return sbFetch('wenjian_notes?on_conflict=id', {
       method: 'POST',
       headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
@@ -322,6 +329,8 @@
     }).catch(function () {});
   }
   function sbDeleteNoteRow(id) {
+    // 乐观更新：先从内存缓存移除再发请求
+    SB.notes = SB.notes.filter(function (n) { return n.id !== id; });
     return sbFetch('wenjian_notes?id=eq.' + encodeURIComponent(id), { method: 'DELETE' }).catch(function () {});
   }
   function sbUpsertInter(id, payload) {
@@ -384,6 +393,6 @@
     getNotifications: getNotifications,
     getFollows: getFollows, toggleFollow: toggleFollow, isFollowing: isFollowing,
     seed: seed,
-    refreshRemote: function () { return sbPull(true).then(function () { return sbSeedPush(); }); }
+    refreshRemote: function () { return sbPull(false).then(function () { return sbSeedPush(); }); }
   };
 })();
