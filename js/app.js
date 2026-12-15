@@ -472,7 +472,7 @@
   function viewProfile() {
     var me = S.getMe();
     return header('编辑资料', '#mine') + '<div class="page">' +
-      '<div class="card form"><div class="av-up">' + (me.avatar ? '<img src="' + me.avatar + '" alt="">' : '<div class="avatar b">' + esc(me.nickname.slice(0, 1)) + '</div>') + '<label class="img-add" style="width:64px;height:64px"><span style="font-size:18px">＋</span><span>换头像</span><input type="file" id="pfAvatar" accept="image/*"></label></div><label>昵称</label><input id="pfNick" maxlength="20" value="' + esc(me.nickname) + '"><label>简介</label><input id="pfBio" maxlength="40" value="' + esc(me.bio || '') + '"><button class="btn big" id="pfSave">保存</button></div>' +
+      '<div class="card form"><div class="av-up">' + (me.avatar ? '<img src="' + me.avatar + '" alt="">' : '<div class="avatar b">' + esc(me.nickname.slice(0, 1)) + '</div>') + '<label class="img-add" style="width:64px;height:64px"><span style="font-size:18px">＋</span><span>换头像</span><input type="file" id="pfAvatar" accept="image/*"></label></div><label>昵称 · 名字即账号</label><input id="pfNick" maxlength="20" value="' + esc(me.nickname) + '"><label>简介</label><input id="pfBio" maxlength="40" value="' + esc(me.bio || '') + '"><div class="hint b" style="margin:-6px 0 12px">同一个名字在任何手机上登录都是同一个账号：你发过的手账永远归在你的名字下。改名等于换账号，旧名字下的手账仍归旧名字。</div><button class="btn big" id="pfSave">保存</button></div>' +
       '</div>';
   }
 
@@ -556,7 +556,8 @@
       var me = S.getMe();
       me.nickname = document.getElementById('pfNick').value.trim() || me.nickname;
       me.bio = document.getElementById('pfBio').value.trim();
-      S.setMe(me); toast('已保存'); nav('mine');
+      S.setMe(me); S.repairIdentity && S.repairIdentity();
+      toast('已保存 · 你现在以「' + me.nickname + '」的身份发帖'); nav('mine');
     });
     // 向导（若在此页）
     if (route === 'wizard' && window.Wizard) window.Wizard.init(state, render, toast);

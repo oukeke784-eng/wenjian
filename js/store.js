@@ -30,17 +30,60 @@
     try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('存储失败', e); }
   }
 
-  // ===== 身份 =====
+  // ===== 身份（名字即账号）=====
+  // 账号 id 由名字哈希派生：同一名字在任何设备都得到同一 id，
+  // 因此同名即同号——改名等于换账号，旧名字下的手账归旧名字。
+  function hashName(name) {
+    var s = String(name || '').trim().toLowerCase();
+    if (!s) return '';
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    return 'u_n' + h.toString(36);
+  }
+  // 归户修复：旧版手账/评论的 authorId 是设备随机号，按作者名改成名字哈希 id（本地+云端）
+  function repairAuthorIds() {
+    var notes = read(KEY.notes, []);
+    var dirtyCloud = [];
+    notes.forEach(function (n) {
+      var cid = hashName(n.author);
+      if (cid && n.authorId !== cid) {
+        n.authorId = cid;
+        if (n.visibility === 'public' && !n.draft) dirtyCloud.push(n);
+      }
+    });
+    var inters = read(KEY.interactions, {});
+    var interChanged = false;
+    Object.keys(inters).forEach(function (k) {
+      (inters[k].comments || []).forEach(function (c) {
+        var cid = hashName(c.author);
+        if (cid && c.by !== cid) { c.by = cid; interChanged = true; }
+      });
+    });
+    if (interChanged) write(KEY.interactions, inters);
+    if (dirtyCloud.length || interChanged) write(KEY.notes, notes);
+    if (isCloud() && dirtyCloud.length) {
+      dirtyCloud.forEach(function (n) { try { sbUpsertNote(n); } catch (e) {} });
+    }
+  }
   function getMe() {
     var me = read(KEY.me, null);
     if (!me) {
       var num = String(Date.now()).slice(-4);
-      me = { id: 'u_' + num, nickname: '采集者 ' + num, bio: '', avatar: '' };
+      me = { id: hashName('采集者 ' + num), nickname: '采集者 ' + num, bio: '', avatar: '' };
       write(KEY.me, me);
+    } else {
+      // 名字即账号：id 始终跟随当前名字（旧设备随机 id 自动升级）
+      var cid = hashName(me.nickname);
+      if (cid && me.id !== cid) { me.id = cid; write(KEY.me, me); }
     }
     return me;
   }
-  function setMe(me) { write(KEY.me, me); }
+  function setMe(me) {
+    var cid = hashName(me.nickname);
+    if (cid) me.id = cid;
+    write(KEY.me, me);
+    repairAuthorIds();
+  }
 
   // ===== 演示种子数据（首次注入，让社区不空）=====
   function seed() {
@@ -314,6 +357,22 @@
       // 数据有变化才重渲染（避免闪烁与循环）
       var changed = JSON.stringify([newNotes, im]) !== JSON.stringify([SB.notes, SB.inter]);
       SB.notes = newNotes; SB.inter = im;
+      // 名字即账号：云端旧数据的随机 authorId 按作者名归户（修复后推回云端）
+      var dirty = [];
+      SB.notes.forEach(function (n) {
+        var cid = n && n.author ? hashName(n.author) : '';
+        if (cid && n.authorId !== cid) { n.authorId = cid; dirty.push(n); }
+      });
+      if (dirty.length) Promise.all(dirty.map(function (n) { return sbUpsertNote(n); }));
+      Object.keys(SB.inter).forEach(function (k) {
+        var box = SB.inter[k]; var touched = false;
+        (box.comments || []).forEach(function (c) {
+          var cid = hashName(c.author);
+          if (cid && c.by !== cid) { c.by = cid; touched = true; }
+        });
+        if (touched) sbUpsertInter(k, box);
+      });
+      repairAuthorIds();
       if (changed && window.App && window.App.rerender) window.App.rerender();
     }).catch(function () { SB.ready = false; });
   }
@@ -387,7 +446,7 @@
 
   window.Store = {
     mode: mode,
-    getMe: getMe, setMe: setMe,
+    getMe: getMe, setMe: setMe, repairIdentity: repairAuthorIds,
     listNotes: listNotes, getNote: getNote, saveNote: saveNote, deleteNote: deleteNote, myNotes: myNotes,
     toggle: toggle, stats: stats, isLiked: isLiked, isCollected: isCollected, getInteractions: getInteractions,
     getNotifications: getNotifications,
