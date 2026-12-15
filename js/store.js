@@ -65,6 +65,8 @@
     ACC.list.forEach(function (a) { if (a.id === me.id) exist = a; });
     var row = { id: me.id, name: name, code: (me.code || (exist && exist.code) || genCode()).toUpperCase() };
     if (exist) row.code = exist.code;
+    // 已登记且名字/恢复码都没变 → 无需再发请求
+    if (exist && exist.name === row.name && String(exist.code || '').toUpperCase() === row.code) return Promise.resolve(row);
     return sbFetch(KEY_ACC + '?on_conflict=id', {
       method: 'POST',
       headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
@@ -144,10 +146,30 @@
     }
     return me;
   }
+  // 改名跟随：本机旧身份名下的手账归到新名字（否则旧手账变成孤儿、连删除按钮都没有）
+  function reattribute(oldId, newId, newName) {
+    if (!oldId || oldId === newId) return;
+    var notes = read(KEY.notes, []);
+    var dirty = [];
+    notes.forEach(function (n) {
+      if (n.authorId === oldId) {
+        n.authorId = newId; n.author = newName;
+        if (n.perfumer === oldId || !n.perfumer) n.perfumer = newName;
+        if (n.visibility === 'public' && !n.draft) dirty.push(n);
+      }
+    });
+    write(KEY.notes, notes);
+    if (isCloud() && dirty.length) {
+      dirty.forEach(function (n) { try { sbUpsertNote(n); } catch (e) {} });
+    }
+  }
   function setMe(me) {
+    var old = read(KEY.me, null);
+    var oldId = old && old.id;
     var cid = hashName(me.nickname);
     if (cid) me.id = cid;
     write(KEY.me, me);
+    reattribute(oldId, me.id, me.nickname);
     repairAuthorIds();
   }
 
@@ -466,12 +488,15 @@
     }).catch(function () {});
   }
   function sbSeedPush() {
-    // 云端为空时把本地公开手账（含演示案例）推上去；只做一次
-    if (SB.seedPushed || !SB.ready) return Promise.resolve();
+    // 首次上云：把本地公开手账（含演示案例）补推云端。**每台设备一生只做一次**
+    // （标记持久化）——否则已删的云端记录会被持有本地副本的设备反复复活
+    if (SB.seedPushed || read('wenjian_seedpushed', false)) return Promise.resolve();
+    if (!SB.ready) return Promise.resolve();
     var cloudIds = {};
     SB.notes.forEach(function (n) { cloudIds[n.id] = true; });
     var local = read(KEY.notes, []).filter(function (n) { return n.visibility === 'public' && !n.draft && !cloudIds[n.id]; });
     SB.seedPushed = true;
+    write('wenjian_seedpushed', true);
     if (!local.length) return Promise.resolve();
     var all = getInteractions();
     return Promise.all(local.map(function (n) { return sbUpsertNote(n); })).then(function () {
