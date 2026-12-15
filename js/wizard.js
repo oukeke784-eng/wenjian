@@ -145,7 +145,6 @@
     return '<div class="wiz-tip b">线性＝从头到尾一个味道；有变化＝前中后三段</div><div class="card"><div class="opt-grid">' +
       '<span class="opt ' + (w.trajectoryType === 'evolving' ? 'sel' : '') + '" data-traj="evolving">有变化（前中后三段）</span>' +
       '<span class="opt ' + (w.trajectoryType === 'linear' ? 'sel' : '') + '" data-traj="linear">线性（始终如一）</span></div>' +
-      (w.trajectoryType === 'linear' ? '<label style="margin-top:14px;display:block">整体印象 / 核心气味</label><input id="f_core" class="form-core" maxlength="100" placeholder="如：始终如一的龙涎酮木质" value="' + esc(w.core || '') + '" style="width:100%;border:1px solid #D3D1C7;border-radius:10px;padding:10px;margin-top:6px">' : '') +
       '</div><div class="refcard b">不记录时间——那是嗅觉体验，不是数据。</div>';
   }
   // 第6步 描述与图片
@@ -184,7 +183,6 @@
         w.perfume = g('f_perfume'); w.source = g('f_source'); w.perfumer = g('f_perfumer');
         // 浓度/人群由点选写入（data-conc / data-aud）
       }
-      if (idx === 4 && w.trajectoryType === 'linear') w.core = g('f_core');
       if (idx === 5) {
         var count = w.trajectoryType === 'linear' ? 1 : 3;
         for (var i = 0; i < count; i++) {
